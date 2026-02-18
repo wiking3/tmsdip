@@ -3,6 +3,7 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from flask_login import LoginManager
 from flask_pagedown import PageDown
+
 import os
 import click
 
@@ -13,21 +14,30 @@ pagedown = PageDown()
 
 def create_app():
     app = Flask(__name__)
-    app.config['SECRET_KEY'] = os.getenv("SECRET_KEY", "super-secret-key")
-    app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv("DATABASE_URL", "mysql://journaluser:journalpass@db:3306/teacher_journal")
+    SECRET_KEY= os.environ.get("SECRET_KEY")
+    app.config['SECRET_KEY'] = os.getenv("SECRET_KEY", f"{SECRET_KEY}")
+    DB_USER= os.environ.get("DB_USER")
+    DB_PASS= os.environ.get("DB_PASS")
+    DB_NAME= os.environ.get("DB_NAME")
+    host= os.environ.get("host")
+    app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv("DATABASE_URL", f"mysql://{DB_USER}:{DB_PASS}@{host}:3306/{DB_NAME}")
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-
-    login_manager.init_app(app)
-
-    from .models import User
-    @login_manager.user_loader
-    def load_user(user_id):
-        return User.query.get(int(user_id))
+    app.config['TESTING']=True
 
     db.init_app(app)
     migrate.init_app(app, db)
     login_manager.init_app(app)
     pagedown.init_app(app)
+
+    from .models import User
+    from .routes import bp
+    
+    @login_manager.user_loader
+    def load_user(user_id):
+        return User.query.get(int(user_id))
+
+    app.register_blueprint(bp)
+    
 
     @app.cli.command("create-admin")
     @click.argument("username")
@@ -59,7 +69,10 @@ def create_app():
         db.session.commit()
         click.echo(f"Пользователь {username} с ролью {role} успешно создан!")
 
-    from .routes import bp
-    app.register_blueprint(bp)
 
     return app
+
+
+if __name__ == '__main__':
+   app = create_app()
+   app.run(host="0.0.0.0", port=5000, debug=True)
